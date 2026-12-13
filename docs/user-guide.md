@@ -254,6 +254,8 @@ Every completed stage's export ZIP includes a printable map PDF — A4 landscape
 
 You can also export the map at any time during a stage via **Export Map PDF** in the map controls. Useful for sharing a route overview before the roadbook is complete.
 
+The same button works on a past stage: open it from **History**, then tap **Export Map PDF** to print that stage's map. **↓ Re-export ZIP** also includes `Printable/map.pdf` again.
+
 > **Note:** the PDF captures the map exactly as on screen. Make sure your route is visible in view before exporting; the app waits up to 2 s for tiles to settle before capturing.
 
 ### Roadbook with tulips

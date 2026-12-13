@@ -194,8 +194,89 @@ export async function buildMapPdfBlob(meta = {}) {
 }
 
 /**
+ * Build the map PDF straight from a stage object
+ * ({ meta, startGPS, trackPoints, waypoints }) — the live session, a freshly
+ * ended stage, or one loaded from Stage History all have this shape.
+ *
+ * Returns `{ blob, filename }`, or `null` when the stage doesn't yet have
+ * enough track data to draw a map (fewer than two route points).
+ *
+ * opts.tileSource — "osm" | "esri_imagery" | "opentopo" (default "osm")
+ * opts.date       — header date; defaults to the stage's endedAt / startedAt
+ */
+export async function buildStageMapPdfBlob(stage, opts = {}) {
+  const { tileSource = "osm", date } = opts;
+  const meta = stage?.meta || {};
+  const trackPoints = Array.isArray(stage?.trackPoints) ? stage.trackPoints : [];
+  const waypoints = Array.isArray(stage?.waypoints) ? stage.waypoints : [];
+  const startGPS = stage?.startGPS;
+
+  // routePositions: start + track points only.  Waypoints are drawn as
+  // markers, NOT joined into the polyline.
+  const routePts = [];
+  if (startGPS?.lat && startGPS?.lon) {
+    routePts.push([Number(startGPS.lat), Number(startGPS.lon)]);
+  }
+  trackPoints.forEach((p) => {
+    if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
+      routePts.push([Number(p.lat), Number(p.lon)]);
+    }
+  });
+  if (routePts.length < 2) return null;
+
+  // bounds: every point that should be visible — start + track + waypoints.
+  const allPts = [...routePts];
+  waypoints.forEach((p) => {
+    if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
+      allPts.push([Number(p.lat), Number(p.lon)]);
+    }
+  });
+  const bounds = computeBounds(allPts);
+  if (!bounds) return null;
+
+  const lastPt = trackPoints[trackPoints.length - 1];
+  const totalDistanceKm =
+    (lastPt?.distanceFromStartM ?? meta.totalDistanceM ?? 0) / 1000;
+  const waypointCount = waypoints.filter(
+    (w) => w.kind !== "start" && w.poi !== "START",
+  ).length;
+
+  const title = [
+    meta.tripName || "",
+    meta.routeName || (meta.routeNumber != null ? `Route ${meta.routeNumber}` : ""),
+    meta.stageNumber != null ? `Stage ${meta.stageNumber}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  return buildMapPdfBlob({
+    title: title || "RouteMapper Map",
+    date: date ?? meta.endedAt ?? meta.startedAt ?? new Date(),
+    totalDistanceKm,
+    waypointCount,
+    tileSource,
+    routePositions: routePts,
+    waypoints,
+    bounds,
+    filename: title || "routemapper-map",
+  });
+}
+
+/**
+ * Build a stage's map PDF and trigger a browser download.  Returns null (and
+ * downloads nothing) when the stage has too little data to draw.
+ */
+export async function exportStageMapAsPdf(stage, opts = {}) {
+  const result = await buildStageMapPdfBlob(stage, opts);
+  if (!result) return null;
+  downloadBlob(result.filename, result.blob);
+  return { filename: result.filename, size: result.blob.size };
+}
+
+/**
  * Build the PDF and trigger a browser download.  Thin wrapper around
- * `buildMapPdfBlob` for the user-facing "Export Map PDF" button.
+ * `buildMapPdfBlob`; kept for callers that already hold the prepared inputs.
  */
 export async function exportMapAsPdf(meta = {}) {
   const { blob, filename } = await buildMapPdfBlob(meta);

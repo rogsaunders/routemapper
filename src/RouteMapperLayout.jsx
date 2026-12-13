@@ -9,9 +9,8 @@ import React, {
 import rrmLogo from "./assets/RRMLogo_64x64.png";
 import MapView from "./components/MapView";
 import {
-  exportMapAsPdf,
-  buildMapPdfBlob,
-  computeBounds,
+  buildStageMapPdfBlob,
+  exportStageMapAsPdf,
 } from "./export/exportMapPdf";
 import { ICONS, ICON_ORDER, ICON_CATEGORIES } from "./icons/iconRegistry";
 import IconButton from "./components/IconButton";
@@ -1934,53 +1933,11 @@ export default function RouteMapperLayout() {
         // ships the rest of the ZIP.
         let mapPdfBlob = null;
         try {
-          const lastTrackPt = stageWithRoadbook.trackPoints?.at(-1);
-          const totalKm = (lastTrackPt?.distanceFromStartM ?? 0) / 1000;
-
-          const stageWaypoints = stageWithRoadbook.waypoints || [];
-          const wpCount = stageWaypoints.filter(
-            (w) => w.kind !== "start" && w.poi !== "START",
-          ).length;
-
-          // routePositions: start + track points only.  Waypoints are drawn
-          // as markers, NOT joined into the polyline.
-          const routePts = [];
-          if (startGPS?.lat && startGPS?.lon) {
-            routePts.push([Number(startGPS.lat), Number(startGPS.lon)]);
-          }
-          (stageWithRoadbook.trackPoints || []).forEach((p) => {
-            if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
-              routePts.push([Number(p.lat), Number(p.lon)]);
-            }
+          const result = await buildStageMapPdfBlob(stageWithRoadbook, {
+            tileSource: mapSource,
+            date: new Date(),
           });
-
-          // bounds: every point that should be visible — start + track +
-          // waypoints — so fitBounds covers the whole stage.
-          const allPts = [...routePts];
-          stageWaypoints.forEach((p) => {
-            if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
-              allPts.push([Number(p.lat), Number(p.lon)]);
-            }
-          });
-          const bounds = computeBounds(allPts);
-
-          const baseTitle =
-            `${tripName || ""} ${routeName || `Route ${routeNumber}`} Stage ${stageNumber}`.trim();
-
-          if (bounds && routePts.length >= 2) {
-            const result = await buildMapPdfBlob({
-              title: baseTitle,
-              date: new Date(),
-              totalDistanceKm: totalKm,
-              waypointCount: wpCount,
-              tileSource: mapSource,
-              routePositions: routePts,
-              waypoints: stageWaypoints,
-              bounds,
-              filename: baseTitle || "routemapper-map",
-            });
-            mapPdfBlob = result?.blob ?? null;
-          }
+          mapPdfBlob = result?.blob ?? null;
         } catch (mapErr) {
           console.warn(
             "Map PDF render failed — continuing with ZIP without it",
@@ -2171,6 +2128,22 @@ export default function RouteMapperLayout() {
     }
 
     try {
+      // Rebuild the printable map PDF so a re-exported ZIP matches the
+      // original end-stage ZIP (Printable/map.pdf).  Best-effort, as at
+      // end-stage: a tile/network failure drops the PDF, not the export.
+      let mapPdfBlob = null;
+      try {
+        const result = await buildStageMapPdfBlob(reviewStage, {
+          tileSource: mapSource,
+        });
+        mapPdfBlob = result?.blob ?? null;
+      } catch (mapErr) {
+        console.warn(
+          "Map PDF render failed — re-exporting ZIP without it",
+          mapErr,
+        );
+      }
+
       const blob = await buildRoutePackage(reviewStage, {
         includeHema: true,
         includeGarmin: true,
@@ -2180,6 +2153,7 @@ export default function RouteMapperLayout() {
         includePdf: false,
         includeOverviewMap: includeMapInDocx,
         author: profile?.full_name || null,
+        mapPdfBlob,
       });
       // Same filename format as the stage-end export — see stageNaming.js
       const base = stageFilenameBase(reviewStage.meta || {});
@@ -3394,61 +3368,40 @@ export default function RouteMapperLayout() {
           <button
             type="button"
             className="px-3 py-2 rounded-xl border bg-white text-gray-900 disabled:opacity-50"
-            disabled={exportingMapPdf || !startGPS}
-            title="Export the route + waypoints recorded so far as a printable PDF.  Renders the map from scratch (tiles fetched, polyline + markers drawn) — no Leaflet screenshot, so it works even with the map hidden."
+            disabled={
+              exportingMapPdf ||
+              !(displayStartGPS || displayTrackPoints.length >= 2)
+            }
+            title={
+              reviewStage
+                ? "Export the stage you have open from History as a printable PDF.  Renders the map from scratch (tiles fetched, polyline + markers drawn), so it works even with the map hidden."
+                : "Export the route + waypoints recorded so far as a printable PDF.  Renders the map from scratch (tiles fetched, polyline + markers drawn) — no Leaflet screenshot, so it works even with the map hidden."
+            }
             onClick={async () => {
               setExportingMapPdf(true);
               try {
-                const lastTrackPt = trackPoints?.[trackPoints.length - 1];
-                const totalKm = (lastTrackPt?.distanceFromStartM ?? 0) / 1000;
+                // A stage opened from History wins over the live session
+                // (same rule as the map display above).  Otherwise build
+                // the stage shape from the live recording state.
+                const stageForPdf = reviewStage || {
+                  meta: { tripName, routeName, routeNumber, stageNumber },
+                  startGPS,
+                  trackPoints,
+                  waypoints,
+                };
 
-                // routePositions: start + track points only.  Waypoints are
-                // drawn as markers, NOT joined into the polyline.
-                const routePts = [];
-                if (startGPS?.lat && startGPS?.lon) {
-                  routePts.push([Number(startGPS.lat), Number(startGPS.lon)]);
-                }
-                (trackPoints || []).forEach((p) => {
-                  if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
-                    routePts.push([Number(p.lat), Number(p.lon)]);
-                  }
+                const result = await exportStageMapAsPdf(stageForPdf, {
+                  tileSource: mapSource,
+                  // Live session: today's date.  History: the stage's own
+                  // end date (the helper's default).
+                  date: reviewStage ? undefined : new Date(),
                 });
 
-                // bounds: every point we want visible (start + track + every
-                // waypoint), so the rendered map fits the whole stage.
-                // v1 always fit-bounds; mid-stage "honour current zoom" is a
-                // potential follow-up.
-                const allPts = [...routePts];
-                (waypoints || []).forEach((p) => {
-                  if (Number.isFinite(+p.lat) && Number.isFinite(+p.lon)) {
-                    allPts.push([Number(p.lat), Number(p.lon)]);
-                  }
-                });
-                const bounds = computeBounds(allPts);
-
-                const baseTitle =
-                  `${tripName || ""} ${routeName || `Route ${routeNumber}`} Stage ${stageNumber}`.trim();
-
-                if (!bounds || routePts.length < 2) {
+                if (!result) {
                   alert(
                     "Not enough recorded data yet to render a map — start a stage and record at least one track point first.",
                   );
-                  return;
                 }
-
-                await exportMapAsPdf({
-                  title: baseTitle,
-                  date: new Date(),
-                  totalDistanceKm: totalKm,
-                  waypointCount: (waypoints || []).filter(
-                    (w) => w.kind !== "start" && w.poi !== "START",
-                  ).length,
-                  tileSource: mapSource,
-                  routePositions: routePts,
-                  waypoints: waypoints || [],
-                  bounds,
-                  filename: baseTitle || "routemapper-map",
-                });
               } catch (err) {
                 console.error("Export Map PDF failed", err);
                 alert(

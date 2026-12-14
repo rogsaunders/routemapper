@@ -13,7 +13,7 @@ import { exportCombinedGpx } from "./exporters/exportCombinedGpx";
 import { exportRallyNavCsv } from "./exporters/exportRallyNavCsv";
 import { exportRoadbookHtml } from ".././roadbook/roadbookHtmlExport";
 import { exportRoadbookDocx } from "./exporters/exportRoadbookDocx";
-import { generateRoadbook } from "../roadbook";
+import { generateStageRoadbook } from "../roadbook/stageRoadbook";
 import { snapWaypointsForDisplay } from "../lib/roadbook/snapWaypoints";
 import {
   renderMapToCanvas,
@@ -77,7 +77,7 @@ export async function buildRoutePackage(stageInput, options = {}) {
   );
   let regeneratedRoadbook = stageInput?.roadbook ?? null;
   try {
-    regeneratedRoadbook = generateRoadbook({
+    regeneratedRoadbook = generateStageRoadbook({
       ...stageInput,
       waypoints: snappedWaypoints,
     });

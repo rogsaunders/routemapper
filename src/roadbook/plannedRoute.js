@@ -153,12 +153,25 @@ export function generatePlannedRoadbook(stage) {
       }
     }
 
-    const icon = isStart ? "start" : isFinish ? "finish" : iconFor(eventType);
+    // A saved import carries the user's edits on the waypoint itself:
+    //   poi    — the row note (empty/absent → the geometry-derived text)
+    //   iconId — the row icon (absent → the geometry-derived icon)
+    // A fresh GPX import has neither, so it behaves as before. Start and
+    // Finish stay fixed.
+    const userNote =
+      typeof w.poi === "string" && w.poi.trim() && w.poi !== "START"
+        ? w.poi.trim()
+        : "";
+    const icon = isStart
+      ? "start"
+      : isFinish
+        ? "finish"
+        : w.iconId || iconFor(eventType);
     const notes = isStart
       ? "Start"
       : isFinish
         ? "Finish"
-        : w.note || describeType(eventType);
+        : userNote || w.note || describeType(eventType);
 
     return {
       distanceM,
@@ -173,6 +186,9 @@ export function generatePlannedRoadbook(stage) {
       notes,
       source: "planned",
       confidence: 1,
+      // A saved import's waypoints have real ids; a fresh import doesn't
+      // (the row falls back to a positional `gpx-N` id below).
+      waypointId: w.id ?? null,
       linkedWaypointIds: [],
     };
   });
@@ -198,7 +214,7 @@ export function generatePlannedRoadbook(stage) {
       confidence: e.confidence,
       // Ids line up with markersFromPlannedRoadbook() so a map marker and its
       // row select each other in Review Mode.
-      linkedWaypointIds: [`gpx-${i + 1}`],
+      linkedWaypointIds: [e.waypointId ?? `gpx-${i + 1}`],
     };
     prev = e.distanceM;
     return row;

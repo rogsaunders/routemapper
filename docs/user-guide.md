@@ -470,6 +470,12 @@ Review Mode is RouteMapper's laptop-first workbench for **event organisers and r
 
 If you have an active stage in progress (Record mode), Review opens on that one. Otherwise it auto-loads your most recent saved stage.
 
+### Open a GPX file from another app
+
+Tap **Open GPX** in the Review header to look at a route made in another tool — for example a route drawn in Rally Navigator and exported as a GPX. It opens with the same map and roadbook layout, marked **not saved**. A hand-drawn route shows one row per waypoint with Rally Navigator's distances; a recorded track gets turn-by-turn rows from the same engine RouteMapper uses.
+
+To keep it, tap **Save to History** and name the stage (trip, day, route, stage). It then behaves like any saved stage: edit row notes and icons inline, re-export the ZIP, print the map PDF, or load it in Travel Mode. A saved import counts towards your plan's saved-stage limit (Free = 1). Adding, moving or deleting rows in an imported stage isn't available yet.
+
 ### What you'll see
 
 A split view: map on the left, roadbook list on the right. The sub-header above carries a **stage picker** (active stage + every historical stage), a **Driver / Raw view toggle**, a **map source toggle** (OSM / Terrain / Satellite), and **Back** to return to Record.

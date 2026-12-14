@@ -62,45 +62,51 @@ const arcgisTemplate = (style) =>
 const ARCGIS_IMAGERY =
   "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer";
 
-export const TILE_SOURCES = ARCGIS_KEY
-  ? {
-      osm: {
-        template: arcgisTemplate("arcgis/navigation"),
-        maxZoom: 19,
-        tileSize: 512,
-        attribution: "Powered by Esri — HERE, Garmin, © OpenStreetMap contributors",
-      },
-      esri_imagery: {
-        template: `${ARCGIS_IMAGERY}/tile/{z}/{y}/{x}?token=${ARCGIS_KEY}`,
-        maxZoom: 19,
-        attribution: "Powered by Esri — Maxar, Earthstar Geographics",
-      },
-      opentopo: {
-        template: arcgisTemplate("arcgis/outdoor"),
-        maxZoom: 19,
-        tileSize: 512,
-        attribution: "Powered by Esri — © OpenStreetMap contributors",
-      },
-    }
-  : {
-      osm: {
-        template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      },
-      esri_imagery: {
-        template:
-          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        maxZoom: 19,
-        attribution: "Tiles © Esri",
-      },
-      opentopo: {
-        template: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-        maxZoom: 17,
-        subdomains: ["a", "b", "c"],
-        attribution: "© OpenTopoMap (CC-BY-SA)",
-      },
-    };
+// Token-free endpoints. Always defined: they're the whole story when no key is
+// configured, and the per-tile FALLBACK when the keyed ArcGIS service rejects a
+// request (expired/invalid token, service outage, missing service privilege).
+export const DIRECT_TILE_SOURCES = {
+  osm: {
+    template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    maxZoom: 19,
+    attribution: "© OpenStreetMap contributors",
+  },
+  esri_imagery: {
+    template:
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    maxZoom: 19,
+    attribution: "Tiles © Esri",
+  },
+  opentopo: {
+    template: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    maxZoom: 17,
+    subdomains: ["a", "b", "c"],
+    attribution: "© OpenTopoMap (CC-BY-SA)",
+  },
+};
+
+const KEYED_TILE_SOURCES = {
+  osm: {
+    template: arcgisTemplate("arcgis/navigation"),
+    maxZoom: 19,
+    tileSize: 512,
+    attribution: "Powered by Esri — HERE, Garmin, © OpenStreetMap contributors",
+  },
+  esri_imagery: {
+    template: `${ARCGIS_IMAGERY}/tile/{z}/{y}/{x}?token=${ARCGIS_KEY}`,
+    maxZoom: 19,
+    attribution: "Powered by Esri — Maxar, Earthstar Geographics",
+  },
+  opentopo: {
+    template: arcgisTemplate("arcgis/outdoor"),
+    maxZoom: 19,
+    tileSize: 512,
+    attribution: "Powered by Esri — © OpenStreetMap contributors",
+  },
+};
+
+const USING_KEY = Boolean(ARCGIS_KEY);
+export const TILE_SOURCES = USING_KEY ? KEYED_TILE_SOURCES : DIRECT_TILE_SOURCES;
 
 export function tileSourceAttribution(source) {
   return (TILE_SOURCES[source] || TILE_SOURCES.osm).attribution;
@@ -154,8 +160,7 @@ function boundsCenter(bounds) {
 
 // ── Tile fetching ────────────────────────────────────────────────────────────
 
-function buildTileUrl(source, z, x, y) {
-  const cfg = TILE_SOURCES[source] || TILE_SOURCES.osm;
+function buildTileUrlFromCfg(cfg, z, x, y) {
   let url = cfg.template
     .replace("{z}", String(z))
     .replace("{x}", String(x))
@@ -167,24 +172,52 @@ function buildTileUrl(source, z, x, y) {
   return url;
 }
 
+function buildTileUrl(source, z, x, y) {
+  return buildTileUrlFromCfg(TILE_SOURCES[source] || TILE_SOURCES.osm, z, x, y);
+}
+
 /**
- * Load one tile as an HTMLImageElement.  Resolves with `{x, y, img}` on
- * success or `{x, y, img: null}` on any failure — never rejects, so a single
- * dead tile can't bring down the whole render.
+ * Load an image URL. Resolves with the HTMLImageElement, or null on any
+ * failure — never rejects, so a single dead tile can't bring down the render.
  *
  * `crossOrigin="anonymous"` is required so the resulting canvas isn't
- * tainted (which would block `toDataURL()` / `addImage` downstream).  OSM,
- * Esri and OpenTopo all serve tiles with permissive CORS headers.
+ * tainted (which would block `toDataURL()` / `addImage` downstream).
  */
-function loadTile(source, z, x, y) {
+function loadImage(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    const finish = (ok) => resolve({ x, y, img: ok ? img : null });
-    img.onload = () => finish(true);
-    img.onerror = () => finish(false);
-    img.src = buildTileUrl(source, z, x, y);
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
   });
+}
+
+// Sources whose keyed ArcGIS endpoint has failed EVERY tile in a render this
+// session. Later renders skip straight to the direct endpoint instead of
+// making a full set of doomed requests first.
+const keyedSourceBroken = new Set();
+
+/**
+ * Load one tile. Resolves with `{ x, y, img, viaFallback }`; `img` is null if
+ * every attempt failed.
+ *
+ * With a key configured, the keyed ArcGIS tile is tried first and the direct
+ * (token-free) tile is the fallback. Without a key there is only the direct
+ * endpoint.
+ */
+async function loadTile(source, z, x, y) {
+  if (USING_KEY && !keyedSourceBroken.has(source)) {
+    const img = await loadImage(buildTileUrl(source, z, x, y));
+    if (img) return { x, y, img, viaFallback: false };
+  }
+  if (USING_KEY) {
+    const cfg = DIRECT_TILE_SOURCES[source] || DIRECT_TILE_SOURCES.osm;
+    const img = await loadImage(buildTileUrlFromCfg(cfg, z, x, y));
+    return { x, y, img, viaFallback: true };
+  }
+  const img = await loadImage(buildTileUrl(source, z, x, y));
+  return { x, y, img, viaFallback: false };
 }
 
 // ── Waypoint badge rendering ─────────────────────────────────────────────────
@@ -410,7 +443,10 @@ export async function renderMapToCanvas({
   }
 
   const cfg = TILE_SOURCES[tileSource] || TILE_SOURCES.osm;
-  const maxZoom = cfg.maxZoom ?? 19;
+  // Cap at the direct endpoint's ceiling too, so a fallback tile is never
+  // requested at a zoom it doesn't serve (OpenTopoMap stops at 17).
+  const directCfg = DIRECT_TILE_SOURCES[tileSource] || DIRECT_TILE_SOURCES.osm;
+  const maxZoom = Math.min(cfg.maxZoom ?? 19, directCfg.maxZoom ?? 19);
   const zoom = Math.min(maxZoom, chooseZoom(bounds, width, height, padding, maxZoom));
 
   // Centre the bounds on the canvas, then derive the canvas's world-pixel
@@ -434,6 +470,19 @@ export async function renderMapToCanvas({
     }
   }
   const tiles = await Promise.all(tilePromises);
+
+  // Did the keyed ArcGIS endpoint serve anything? If it was tried and served
+  // nothing, remember that and say so — a rejected token otherwise looks like
+  // an unexplained blank map.
+  const usedFallback = tiles.some((t) => t.img && t.viaFallback);
+  const keyedServed = tiles.some((t) => t.img && !t.viaFallback);
+  if (USING_KEY && tiles.length > 0 && !keyedServed && !keyedSourceBroken.has(tileSource)) {
+    keyedSourceBroken.add(tileSource);
+    console.warn(
+      `staticMapRenderer: ArcGIS tiles for "${tileSource}" failed (token rejected or service unavailable); using direct tile servers instead.`,
+    );
+  }
+  const anyTile = tiles.some((t) => t.img);
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -508,6 +557,27 @@ export async function renderMapToCanvas({
     const p = project(lat, lon);
     drawWaypointBadge(ctx, p.x, p.y, wp);
   }
+
+  // Visible failure: if no basemap tile could be loaded from anywhere, say so
+  // on the map instead of delivering an unexplained blank background.
+  if (!anyTile) {
+    ctx.save();
+    ctx.font = "600 22px sans-serif";
+    const msg = "Map tiles unavailable — route shown without basemap";
+    const w = ctx.measureText(msg).width + 24;
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.fillRect(16, height - 52, w, 36);
+    ctx.fillStyle = "#b45309";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(msg, 28, height - 34);
+    ctx.restore();
+  }
+
+  // Which provider actually supplied the tiles, for the caller's attribution.
+  canvas.tileAttribution = usedFallback
+    ? (DIRECT_TILE_SOURCES[tileSource] || DIRECT_TILE_SOURCES.osm).attribution
+    : cfg.attribution;
 
   return canvas;
 }

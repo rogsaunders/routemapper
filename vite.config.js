@@ -122,12 +122,22 @@ export default defineConfig({
               url.origin.includes("tile.openstreetmap.org"),
             handler: "CacheFirst",
             options: {
-              cacheName: "osm-tiles",
+              // "-v2": the original "osm-tiles" cache can hold opaque
+              // (status 0) entries. CacheFirst served those back for later
+              // CORS-mode tile requests (the live map and the PDF/roadbook
+              // renderer both use crossOrigin="anonymous"), and the browser
+              // rejects an opaque response to a CORS request — so OSM went
+              // blank in production (bypassing the service worker fixed it).
+              // A new cache name drops the poisoned entries for every user.
+              cacheName: "osm-tiles-v2",
               expiration: {
                 maxEntries: 1500,
                 maxAgeSeconds: 60 * 60 * 24 * 14, // 14 days
               },
-              cacheableResponse: { statuses: [0, 200] },
+              // 200 only. Every OSM tile request in the app is CORS-mode,
+              // so real responses are readable; never cache an opaque
+              // response, which could be a hidden error page.
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

@@ -16,6 +16,8 @@
 //   }
 
 import { supabase } from "./supabaseClient.js";
+import { upsertStageExport } from "./stageSync.js";
+import { enqueueStage } from "./pendingQueue.js";
 
 const LOCAL_KEY_PREFIX = "rm_stage:";
 
@@ -421,4 +423,61 @@ export async function saveStageMutation({
     ok: false,
     error: new Error(`unknown source: ${source}`),
   };
+}
+
+// ── Save a new stage (imported GPX) ──────────────────────────────────────────
+
+/**
+ * Save a brand-new stage to History — used when a GPX opened in Review Mode
+ * is kept. Mirrors what End Stage does for a recording:
+ *   1. Always write the local copy (`rm_stage:{owner}:{localId}`).
+ *   2. Signed in + online → upsert to Supabase.
+ *   3. Anything else (guest, offline, cloud error) → queue it so it syncs
+ *      when the user is next signed in and online.
+ *
+ * Returns { ok, source } where source is "supabase" when the cloud copy was
+ * written, otherwise "local" — the value the History list entry should carry.
+ */
+export async function saveNewStage({ userId, owner, stage }) {
+  const localId = stage?.local_id || stage?.meta?.local_id;
+  if (!localId) {
+    return { ok: false, error: new Error("stage.local_id required") };
+  }
+
+  try {
+    localStorage.setItem(
+      `${LOCAL_KEY_PREFIX}${owner}:${localId}`,
+      JSON.stringify(stage),
+    );
+  } catch (e) {
+    return { ok: false, error: e };
+  }
+
+  const canCloudSync =
+    Boolean(userId) && (typeof navigator === "undefined" || navigator.onLine);
+  let cloudOk = false;
+  if (canCloudSync) {
+    try {
+      const { error } = await upsertStageExport({
+        userId,
+        localId,
+        meta: stage.meta,
+        payload: stage,
+      });
+      cloudOk = !error;
+      if (error) console.warn("stageHistory: cloud save failed", error.message);
+    } catch (e) {
+      console.warn("stageHistory: cloud save threw", e);
+    }
+  }
+
+  if (!cloudOk) {
+    try {
+      enqueueStage(stage);
+    } catch (e) {
+      console.warn("stageHistory: enqueue failed", e);
+    }
+  }
+
+  return { ok: true, source: cloudOk ? "supabase" : "local", localId };
 }

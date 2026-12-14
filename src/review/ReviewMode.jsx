@@ -36,10 +36,12 @@
 // Read-only in v1. PR C adds tap-to-edit on the row.
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import MapView, { mapboxSatelliteAvailable } from "../components/MapView";
 import RoadbookView from "../components/roadbook/RoadbookView";
-import { generateRoadbook } from "../roadbook";
+import { generateStageRoadbook } from "../roadbook/stageRoadbook";
+import { buildStageFromImport } from "../roadbook/importedStage";
 import { snapWaypointsForDisplay } from "../lib/roadbook/snapWaypoints";
 import AvgSpeedPanel from "../components/AvgSpeedPanel";
 import { useAuth } from "../auth/AuthProvider";
@@ -52,12 +54,20 @@ import {
   listSavedStages,
   loadSavedStage,
   saveStageMutation,
+  saveNewStage,
 } from "../lib/stageHistory";
+import {
+  getLimits,
+  countLocalStages,
+  countRemoteStages,
+  UPGRADE_REASONS,
+} from "../lib/planLimits";
 
 const STAGE_DRAFT_KEY = "routemapper_stage_draft_v1";
 
 // Sentinel picker value for a GPX file opened in-memory (e.g. a Rally
-// Navigator export). View-only: nothing is written to Stage History.
+// Navigator export). View-only until the user taps "Save to History", which
+// turns it into an ordinary saved stage (and this sentinel goes away).
 const IMPORTED_ID = "__imported__";
 
 // FEATURE FLAG — historical-stage selection in Review mode.
@@ -140,7 +150,7 @@ function formatStageOption(entry) {
 }
 
 export default function ReviewMode() {
-  const { user } = useAuth();
+  const { user, plan } = useAuth();
   const userId = user?.id ?? null;
   const owner = userId ?? getGuestOwnerId();
 
@@ -277,10 +287,82 @@ export default function ReviewMode() {
     }
   };
 
+  // ── Save an imported GPX to History ─────────────────────────────────
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [saveForm, setSaveForm] = useState({
+    tripName: "",
+    dayNumber: "1",
+    routeName: "",
+    stageName: "Stage 1",
+  });
+  const [savingImport, setSavingImport] = useState(false);
+  const [saveImportError, setSaveImportError] = useState(null);
+
+  const openSaveDialog = () => {
+    const m = importedStage?.meta || {};
+    setSaveForm({
+      tripName: m.tripName || "Imported GPX",
+      dayNumber: String(m.dayNumber ?? 1),
+      routeName: m.routeName || "",
+      stageName: "Stage 1",
+    });
+    setSaveImportError(null);
+    setSaveDialogOpen(true);
+  };
+
+  const onSaveImported = async () => {
+    if (!importedStage || savingImport) return;
+    setSavingImport(true);
+    setSaveImportError(null);
+    try {
+      // Same free-tier rule as starting a stage in Record: a saved import
+      // counts as a stage.
+      const limits = getLimits(plan);
+      if (limits.stages !== Infinity) {
+        const localCount = countLocalStages(owner);
+        const remoteCount = userId ? await countRemoteStages(userId) : 0;
+        if (Math.max(localCount, remoteCount) >= limits.stages) {
+          setSaveImportError(
+            `${UPGRADE_REASONS.stage_limit}\n\nOpen Account in Record mode to upgrade.`,
+          );
+          return;
+        }
+      }
+
+      const newStage = buildStageFromImport(importedStage, saveForm);
+      const result = await saveNewStage({ userId, owner, stage: newStage });
+      if (!result.ok) {
+        setSaveImportError(result.error?.message || "Save failed.");
+        return;
+      }
+
+      // Hand over to the normal saved-stage path: add it to the picker and
+      // select it. From here it behaves like any other History stage
+      // (editable, exportable, deletable).
+      setSavedStages((prev) => [
+        {
+          localId: result.localId,
+          meta: newStage.meta,
+          source: result.source,
+          savedAt: newStage.meta.endedAt,
+        },
+        ...prev,
+      ]);
+      setImportedStage(null);
+      setSelectedStageId(result.localId);
+      setSaveDialogOpen(false);
+    } catch (err) {
+      console.warn("[ReviewMode] save imported GPX failed:", err);
+      setSaveImportError(err?.message || "Save failed.");
+    } finally {
+      setSavingImport(false);
+    }
+  };
+
   const openGpxControl = (
     <label
       className="text-sm px-3 py-1 rounded-full font-medium text-gray-700 hover:bg-gray-100 cursor-pointer"
-      title="Open a GPX (e.g. from Rally Navigator) for viewing. Not saved."
+      title="Open a GPX (e.g. from Rally Navigator). Use Save to History to keep it."
     >
       Open GPX
       <input
@@ -358,13 +440,16 @@ export default function ReviewMode() {
     if (stage?.importedRoadbook) return stage.importedRoadbook;
     if (!trackPoints.length && !displayedWaypoints.length) return null;
     try {
-      return generateRoadbook({
+      return generateStageRoadbook({
         meta: {
           tripName: stage?.tripName ?? stage?.meta?.tripName,
           tripDate: stage?.tripDate ?? stage?.meta?.tripDate,
           dayNumber: stage?.dayNumber ?? stage?.meta?.dayNumber,
           routeName: stage?.routeName ?? stage?.meta?.routeName,
           stageNumber: stage?.stageNumber ?? stage?.meta?.stageNumber,
+          // A saved GPX import of a drawn route must keep using its
+          // waypoints as the rows (see roadbook/stageRoadbook.js).
+          roadbookMode: stage?.meta?.roadbookMode,
         },
         trackPoints,
         waypoints: displayedWaypoints,
@@ -573,6 +658,71 @@ export default function ReviewMode() {
   // reported 816x2081 on iPad portrait.)
   return (
     <div className="h-screen flex flex-col bg-gray-50">
+      {/* Portalled to <body> with a z-index above Leaflet's panes and
+          controls (up to 1000), which otherwise paint over the dialog. */}
+      {saveDialogOpen && createPortal(
+        <div
+          className="fixed inset-0 flex items-center justify-center bg-black/40 p-4"
+          style={{ zIndex: 10000 }}
+        >
+          <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-5">
+            <h2 className="text-base font-semibold text-gray-900">
+              Save to History
+            </h2>
+            <p className="mt-1 text-xs text-gray-600">
+              Name this stage. You can edit its notes and icons afterwards, and
+              export it like any other stage.
+            </p>
+            <div className="mt-3 grid gap-2 text-sm">
+              {[
+                ["tripName", "Trip name"],
+                ["dayNumber", "Day"],
+                ["routeName", "Route name"],
+                ["stageName", "Stage name"],
+              ].map(([key, label]) => (
+                <label key={key} className="grid gap-1">
+                  <span className="text-xs font-medium text-gray-700">
+                    {label}
+                  </span>
+                  <input
+                    type={key === "dayNumber" ? "number" : "text"}
+                    min={key === "dayNumber" ? 1 : undefined}
+                    value={saveForm[key]}
+                    onChange={(e) =>
+                      setSaveForm((f) => ({ ...f, [key]: e.target.value }))
+                    }
+                    className="px-3 py-2 rounded-lg border"
+                  />
+                </label>
+              ))}
+            </div>
+            {saveImportError && (
+              <p className="mt-3 text-xs text-red-700 whitespace-pre-line">
+                {saveImportError}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSaveDialogOpen(false)}
+                disabled={savingImport}
+                className="px-3 py-2 rounded-xl border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={onSaveImported}
+                disabled={savingImport}
+                className="px-3 py-2 rounded-xl bg-[#588233] text-white text-sm font-medium disabled:opacity-50"
+              >
+                {savingImport ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
       {/* Sub-header — stage picker (when historical enabled), identity,
           map source picker, Back. Sticky so it stays in reach when the
           roadbook pane scrolls; z-10 keeps it above the map's tile
@@ -594,7 +744,7 @@ export default function ReviewMode() {
                 )}
                 {importedStage && (
                   <option value={IMPORTED_ID}>
-                    📂 Imported GPX — {importedStage.meta.routeName || "file"} (view only)
+                    📂 Imported GPX — {importedStage.meta.routeName || "file"} (not saved)
                   </option>
                 )}
                 {savedStages.length > 0 && (
@@ -685,6 +835,16 @@ export default function ReviewMode() {
                 </option>
               ))}
             </select>
+            {isImported && (
+              <button
+                type="button"
+                onClick={openSaveDialog}
+                className="text-sm px-3 py-1 rounded-full font-medium bg-[#588233] text-white hover:bg-[#476a29]"
+                title="Keep this route in Stage History so you can edit its notes and export it"
+              >
+                Save to History
+              </button>
+            )}
             {openGpxControl}
             <Link
               to="/"
@@ -716,12 +876,13 @@ export default function ReviewMode() {
         )}
         {isImported && (
           <div className="px-3 pb-2 text-xs text-amber-800 bg-amber-50 border-t border-amber-200 py-1">
-            Imported GPX — view only, not saved. Roadbook is regenerated from
-            the track; Rally Navigator’s own notes and icons aren’t carried
-            over. Avg Speed is unavailable (GPX has no timestamps).
+            Imported GPX — not saved yet. Tap Save to History to keep it, edit
+            its notes and icons, and export it. Rally Navigator’s own notes and
+            icons aren’t carried over. Avg Speed is unavailable (GPX has no
+            timestamps).
           </div>
         )}
-        {stage && !isImported && (
+        {stage && !isImported && stage?.meta?.source !== "gpx-import" && (
           <div className="px-3 pb-2">
             {/* Pass the currently-displayed roadbook rows (driver view
                 by default, raw view when toggled) so the panel's "From

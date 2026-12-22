@@ -31,6 +31,23 @@ const INACTIVE_STATUSES = [
   "incomplete_expired",
 ];
 
+// Stripe price → our plan id. This is how a plan switched in the Stripe billing
+// portal is noticed: the price changes, but the metadata stamped at checkout
+// does not. Keep the ids in sync with create-checkout.cjs.
+const PRICE_PLANS = {
+  [process.env.STRIPE_PRICE_SOLO_MONTHLY || "price_1TS4SPF7LrulzgMxb0sufYSM"]:
+    "solo_monthly",
+  [process.env.STRIPE_PRICE_PRO_MONTHLY || "price_1TS4UMF7LrulzgMxqzxG6BjC"]:
+    "pro_monthly",
+  [process.env.STRIPE_PRICE_PRO_YEARLY || "price_1TS4X7F7LrulzgMxi55pKBRY"]:
+    "pro_yearly",
+};
+
+// The plan being paid for now, or null when the price isn't one we know.
+function planFromPrice(subscription) {
+  return PRICE_PLANS[subscription?.items?.data?.[0]?.price?.id] ?? null;
+}
+
 // Read current_period_end from a Stripe subscription object, tolerating both
 // the legacy top-level field and the newer nested location at
 // subscription.items.data[0].current_period_end. Returns an ISO timestamp,
@@ -132,6 +149,7 @@ async function handleCheckoutCompleted(session) {
 async function syncSubscription(subscription) {
   const periodEndIso = readPeriodEndIso(subscription);
   const nowIso = new Date().toISOString();
+  const pricePlan = planFromPrice(subscription);
 
   const { data: rows, error: uerr } = await supabase
     .from("subscriptions")
@@ -139,6 +157,8 @@ async function syncSubscription(subscription) {
       status: subscription.status,
       current_period_end: periodEndIso,
       updated_at: nowIso,
+      // Unknown price → leave the recorded plan alone.
+      ...(pricePlan ? { plan: pricePlan } : {}),
     })
     .eq("stripe_subscription_id", subscription.id)
     .select("user_id, plan");
@@ -152,7 +172,7 @@ async function syncSubscription(subscription) {
   } else {
     // No row yet — insert from the metadata stamped at checkout.
     userId = subscription.metadata?.supabase_user_id;
-    plan = subscription.metadata?.plan_type;
+    plan = pricePlan || subscription.metadata?.plan_type;
     if (!userId || !plan) {
       console.error("subscription sync: no row + no metadata for", subscription.id);
       return; // permanent — don't retry

@@ -165,7 +165,7 @@ Recording is local-first. On End Stage the stage is written to Stage History on 
 
 - **Supabase Auth**, email and password, with password reset by email.
 - **Guest mode** is a client-side state: full functionality, no cloud access.
-- **Plan limits** (`src/lib/planLimits.js`) are enforced in the client: Free = 1 saved stage, 20 waypoints per stage, core GPX only; Solo, Pro and Event Pass = unlimited with the full export package.
+- **Plan limits** (`src/lib/planLimits.js`) are enforced in the client: Free = 1 saved stage, 20 waypoints per stage, core GPX only; Personal (internal id `solo_monthly`), Pro and Event Pass = unlimited with the full export package.
 - **Route Library authorship** requires an active `route_authors` row; authors can only create `draft`/`submitted` listings. Publishing is an admin action performed server-side.
 
 ## 6. Billing

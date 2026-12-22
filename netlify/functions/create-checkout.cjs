@@ -31,6 +31,9 @@ const PLAN_PRICES = {
   pro_yearly:   process.env.STRIPE_PRICE_PRO_YEARLY   || "price_1TS4X7F7LrulzgMxi55pKBRY",
 };
 
+// What the buyer said they will use RouteMapper for (see PlanPicker.jsx).
+const DECLARED_USES = ["personal", "single_event", "commercial"];
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: "Method Not Allowed" };
@@ -55,9 +58,9 @@ exports.handler = async (event) => {
   // ── Validate body ──────────────────────────────────────────────────────────
   // Only planType is trusted; the price is derived server-side (any client
   // priceId is ignored).
-  let planType;
+  let planType, declaredUse, termsAccepted;
   try {
-    ({ planType } = JSON.parse(event.body));
+    ({ planType, declaredUse, termsAccepted } = JSON.parse(event.body));
   } catch {
     return { statusCode: 400, body: JSON.stringify({ error: "Invalid JSON" }) };
   }
@@ -69,6 +72,16 @@ exports.handler = async (event) => {
       body: JSON.stringify({ error: "Missing or invalid planType" }),
     };
   }
+
+  // Kept in Stripe as a record of what the buyer confirmed. Older copies of the
+  // app don't send these, so a missing answer is recorded, not rejected.
+  const declaration = {
+    declared_use: DECLARED_USES.includes(declaredUse)
+      ? declaredUse
+      : "not_recorded",
+    terms_accepted_at:
+      termsAccepted === true ? new Date().toISOString() : "not_recorded",
+  };
 
   try {
   // ── Get or create Stripe customer ──────────────────────────────────────────
@@ -123,12 +136,19 @@ exports.handler = async (event) => {
     metadata: {
       supabase_user_id: user.id,
       plan_type: planType,
+      ...declaration,
     },
     // Stamp the subscription itself too, so later customer.subscription.*
     // webhook events carry the user + plan and can reconcile regardless of
     // delivery order (see stripe-webhook.cjs syncSubscription).
     subscription_data: isSubscription
-      ? { metadata: { supabase_user_id: user.id, plan_type: planType } }
+      ? {
+          metadata: {
+            supabase_user_id: user.id,
+            plan_type: planType,
+            ...declaration,
+          },
+        }
       : undefined,
     // Save the billing address entered at Checkout back to the Customer, in
     // BOTH payment (Event Pass) and subscription modes. automatic_tax below

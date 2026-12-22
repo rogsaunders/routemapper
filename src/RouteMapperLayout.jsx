@@ -21,8 +21,8 @@ import {
   countRemoteStages,
   UPGRADE_REASONS,
 } from "./lib/planLimits";
-import { STRIPE_PRICES } from "./lib/stripePrices";
-import { redirectToCheckout, redirectToPortal } from "./lib/checkout";
+import { redirectToPortal } from "./lib/checkout";
+import PlanPicker from "./components/PlanPicker";
 import { track } from "./lib/analytics";
 import { upsertStageExport, flushPendingQueue } from "./lib/stageSync";
 import { readPendingQueue, enqueueStage } from "./lib/pendingQueue";
@@ -2592,7 +2592,7 @@ export default function RouteMapperLayout() {
       {/* ── Upgrade prompt modal ───────────────────────────────────────────── */}
       {upgradePrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 flex flex-col gap-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4">
             <h2 className="text-lg font-bold text-gray-900">
               {upgradePrompt === UPGRADE_REASONS.browse
                 ? "Upgrade your plan"
@@ -2618,82 +2618,10 @@ export default function RouteMapperLayout() {
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col gap-2">
-                {/* Event Pass */}
-                <button
-                  className="w-full text-left border rounded-xl p-3 hover:bg-gray-50 transition"
-                  onClick={() => {
-                    setUpgradePrompt(null);
-                    redirectToCheckout(
-                      STRIPE_PRICES.event_pass,
-                      "event_pass",
-                      session,
-                    ).catch((e) => alert(e.message));
-                  }}
-                >
-                  <div className="font-semibold text-sm">Event Pass — A$39</div>
-                  <div className="text-xs text-gray-500">
-                    1 trip · unlimited stages · 60 days · one-time
-                  </div>
-                </button>
-
-                {/* Solo */}
-                <div className="border rounded-xl p-3 flex flex-col gap-1">
-                  <div className="font-semibold text-sm">Solo</div>
-                  <button
-                    className="w-full text-xs bg-gray-100 rounded-lg p-2 hover:bg-gray-200 transition"
-                    onClick={() => {
-                      setUpgradePrompt(null);
-                      redirectToCheckout(
-                        STRIPE_PRICES.solo_monthly,
-                        "solo_monthly",
-                        session,
-                      ).catch((e) => alert(e.message));
-                    }}
-                  >
-                    A$9.99 / month
-                  </button>
-                  <div className="text-xs text-gray-500">
-                    Unlimited · non-commercial · single user
-                  </div>
-                </div>
-
-                {/* Pro */}
-                <div className="border rounded-xl p-3 flex flex-col gap-1">
-                  <div className="font-semibold text-sm">Pro</div>
-                  <div className="flex gap-2">
-                    <button
-                      className="flex-1 text-xs bg-gray-100 rounded-lg p-2 hover:bg-gray-200 transition"
-                      onClick={() => {
-                        setUpgradePrompt(null);
-                        redirectToCheckout(
-                          STRIPE_PRICES.pro_monthly,
-                          "pro_monthly",
-                          session,
-                        ).catch((e) => alert(e.message));
-                      }}
-                    >
-                      A$29.99 / month
-                    </button>
-                    <button
-                      className="flex-1 text-xs bg-gray-100 rounded-lg p-2 hover:bg-gray-200 transition"
-                      onClick={() => {
-                        setUpgradePrompt(null);
-                        redirectToCheckout(
-                          STRIPE_PRICES.pro_yearly,
-                          "pro_yearly",
-                          session,
-                        ).catch((e) => alert(e.message));
-                      }}
-                    >
-                      A$249 / year
-                    </button>
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    Unlimited · commercial use · up to 10 users
-                  </div>
-                </div>
-              </div>
+              <PlanPicker
+                session={session}
+                onClose={() => setUpgradePrompt(null)}
+              />
             )}
 
             <button
@@ -2716,7 +2644,7 @@ export default function RouteMapperLayout() {
           {billingToast === "success"
             ? "✓ Payment successful — your plan has been upgraded!"
             : billingToast === "success_pass"
-              ? "✓ Event pass purchased — activate it in Account when your event begins."
+              ? "✓ Event pass purchased — activate it in Account when you start surveying."
               : "Checkout cancelled — no payment was taken."}
         </div>
       )}
@@ -2908,7 +2836,7 @@ export default function RouteMapperLayout() {
                   cls: "bg-amber-100 text-amber-700",
                 },
                 solo_monthly: {
-                  label: "Solo",
+                  label: "Personal",
                   cls: "bg-blue-100 text-blue-700",
                 },
                 pro_monthly: {

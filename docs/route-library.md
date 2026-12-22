@@ -275,7 +275,7 @@ Each phase is independently shippable and useful.
 - **Basic Travel stays FREE** — it is the Library's delivery surface and the
   adoption hook; paywalling it double-charges buyers and forces auth back
   into the thin app. Monetise premium *Travel features* under the existing
-  Solo/Pro plans + Library sales — do **not** hard-paywall Travel.
+  Personal/Pro plans + Library sales — do **not** hard-paywall Travel.
 - **Storefront lives on `go.routemapper.net`** (same origin as Travel).
 - **Payments reuse Stripe**; payouts start manual (ledger), move to Connect
   in Phase D.

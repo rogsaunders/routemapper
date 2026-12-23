@@ -13,14 +13,21 @@ import { track } from "./analytics";
  * @param {string} planType  — 'solo_monthly' | 'pro_monthly' | 'pro_yearly' |
  *                             'event_pass'
  * @param {object} session   — Supabase session object (for the JWT)
+ * @param {object} [declaration] — { declaredUse, termsAccepted } from PlanPicker,
+ *                             stored with the Stripe payment as a record
  */
-export async function redirectToCheckout(priceId, planType, session) {
+export async function redirectToCheckout(
+  priceId,
+  planType,
+  session,
+  { declaredUse, termsAccepted } = {},
+) {
   const token = session?.access_token;
   if (!token) throw new Error("You must be signed in to upgrade.");
 
   // Funnel: user is initiating payment. This is the single chokepoint for all
   // plan/pass checkouts, so one event here captures every checkout start.
-  track("checkout_started", { plan: planType });
+  track("checkout_started", { plan: planType, declared_use: declaredUse });
 
   // Open the Stripe tab synchronously inside the click gesture, then point it
   // at the session URL once it's created. Opening it here (not after the async
@@ -35,7 +42,7 @@ export async function redirectToCheckout(priceId, planType, session) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ priceId, planType }),
+      body: JSON.stringify({ priceId, planType, declaredUse, termsAccepted }),
     });
 
     if (!res.ok) {

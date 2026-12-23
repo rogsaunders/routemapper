@@ -199,17 +199,17 @@ All prices in Australian dollars, including GST.
 | Plan | Price | Includes |
 |---|---|---|
 | **Free** | A$0 | 1 saved stage · 20 waypoints per stage · core GPX export · cloud sync |
-| **Event Pass** | A$39 one-off | One trip · unlimited stages and waypoints · full export package · 60 days from activation |
-| **Solo** | A$9.99 / month | Unlimited stages and waypoints · full export package · personal, non-commercial use |
-| **Pro** | A$29.99 / month or A$249 / year | Everything in Solo · commercial-use licence · priority email support |
+| **Event Pass** | A$39 one-off | Event use licence for one named event · unlimited stages and waypoints · full export package · 60 days from activation |
+| **Personal** | A$9.99 / month | Unlimited stages and waypoints · full export package · personal use only |
+| **Pro** | A$29.99 / month or A$249 / year | Everything in Personal · event and commercial use licence for unlimited events · priority email support |
 
-Guest mode and RouteMapper Travel (for following routes) are free. The Event Pass is bought in advance and *activated* when the event begins, so the 60 days start when they are needed.
+Guest mode and RouteMapper Travel (for following routes) are free. The Event Pass is bought in advance and *activated* when surveying starts, so the 60 days start when they are needed.
 
 ## 10. Business model and partnership opportunities
 
 **Revenue today**
 
-- Subscriptions (Solo, Pro) and one-off Event Passes, billed through Stripe with Australian GST handled automatically.
+- Subscriptions (Personal, Pro) and one-off Event Passes, billed through Stripe with Australian GST handled automatically.
 - The free tier and guest mode are the on-ramp: the whole workflow can be tried on one stage before paying.
 
 **Revenue designed for next — the Route Library marketplace**

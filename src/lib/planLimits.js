@@ -11,6 +11,8 @@ import { supabase } from "./supabaseClient";
 
 // ── Tier definitions ──────────────────────────────────────────────────────────
 
+// "solo" is shown to users as "Personal". The internal id stays "solo" so that
+// existing Stripe subscriptions and database rows keep working.
 export const PLAN_LIMITS = {
   free: {
     stages:     1,
@@ -84,9 +86,9 @@ export async function countRemoteStages(userId) {
 
 export const UPGRADE_REASONS = {
   stage_limit:
-    "Free accounts are limited to 1 saved stage.\n\nUpgrade to Solo or Pro for unlimited stages.",
+    "Free accounts are limited to 1 saved stage.\n\nUpgrade to any paid plan for unlimited stages.",
   waypoint_limit:
-    "Free accounts are limited to 20 waypoints per stage.\n\nUpgrade to Solo or Pro for unlimited waypoints.",
+    "Free accounts are limited to 20 waypoints per stage.\n\nUpgrade to any paid plan for unlimited waypoints.",
   // Used when the user opens the upgrade panel proactively (e.g. from the
   // Account modal's "Upgrade plan" button) rather than because they hit a
   // limit. The same panel + price buttons render; only the message differs.

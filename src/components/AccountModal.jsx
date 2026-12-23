@@ -9,7 +9,7 @@ import { fetchEventPasses, activateEventPass } from "../lib/eventPass";
 const PLAN_LABELS = {
   free: "Free",
   event_pass: "Event Pass",
-  solo_monthly: "Solo (monthly)",
+  solo_monthly: "Personal (monthly)",
   pro_monthly: "Pro (monthly)",
   pro_yearly: "Pro (yearly)",
 };
@@ -240,6 +240,19 @@ export default function AccountModal({
                 </button>
               )}
             </div>
+            {profile?.plan === "solo_monthly" && (
+              <p className="mt-2 text-xs text-gray-600 leading-snug">
+                Personal covers your own trips with family and friends. For an
+                event, tour or client work you need an Event Pass or Pro. Email{" "}
+                <a
+                  href="mailto:hello@routemapper.net?subject=Change%20my%20RouteMapper%20plan"
+                  className="underline"
+                >
+                  hello@routemapper.net
+                </a>{" "}
+                and we'll help you change plan.
+              </p>
+            )}
           </div>
 
           {/* Event Pass status / activation */}
@@ -260,21 +273,22 @@ export default function AccountModal({
                   <p className="text-xs text-gray-500 leading-snug">
                     You have {unusedPasses.length} event pass
                     {unusedPasses.length > 1 ? "es" : ""} ready. Activation starts
-                    your <strong>60-day</strong> access — do it when your event
-                    begins.
+                    your <strong>60-day</strong> access, so do it when you start
+                    surveying. Each pass covers one named event.
                   </p>
                   <input
                     type="text"
                     value={eventName}
                     onChange={(e) => setEventName(e.target.value)}
-                    placeholder="Event name (optional)"
+                    placeholder="Event name"
+                    aria-label="Event name"
                     maxLength={120}
                     className="w-full p-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-green-600"
                   />
                   <button
                     type="button"
                     onClick={handleActivatePass}
-                    disabled={activating}
+                    disabled={activating || !eventName.trim()}
                     className="w-full px-3 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
                     style={{ backgroundColor: "#588233" }}
                   >

@@ -24,7 +24,7 @@ It is **purely additive** to the recording side. The Drive Mode build does not m
 - Auto-advance by GPS proximity with manual Prev/Next override.
 - Voice readout on row change, with on/off toggle.
 - Works in both portrait and landscape orientation, responsively.
-- Free tier: 1 stage at a time (mirrors recording). Solo / Pro: unlimited.
+- Free tier: 1 stage at a time (mirrors recording). Personal / Event Pass / Pro: unlimited.
 - Lives at `app.routemapper.net/drive` — same app, new route.
 
 **Out (Phase 3):**
@@ -43,7 +43,7 @@ It is **purely additive** to the recording side. The Drive Mode build does not m
 | `/drive/:stageId` | Logged-in user opens one of their saved stages directly |
 | `/drive/local` | Stage loaded from a user-uploaded ZIP (no auth required) |
 
-Plan gating mirrors the recording side: Free users can drive one stage at a time, Solo/Pro unlimited. Enforcement happens at the source-picker step.
+Plan gating mirrors the recording side: Free users can drive one stage at a time, Personal, Event Pass and Pro unlimited. Enforcement happens at the source-picker step.
 
 ## 4. File layout
 

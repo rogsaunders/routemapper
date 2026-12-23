@@ -16,7 +16,7 @@ If you're brand new, the fastest path to value is **Guest Mode** — no signup, 
 
 - **Guest Mode** — open the app and tap **Continue as Guest**. Full functionality, no signup, no email. Data stays on your device.
 - **Free account** — sign up at the welcome screen for cloud sync across devices, 1 saved stage, and 20 waypoints per stage. Permanent free tier.
-- **Paid plan** — Event Pass (one event, 60 days), or Solo / Pro for unlimited stages and the full export package. See [routemapper.net/#pricing](https://routemapper.net/#pricing).
+- **Paid plan** — Personal (your own trips), Event Pass (one named event, 60 days from activation) or Pro (events, tours and client work), all with unlimited stages and the full export package. See [routemapper.net/#pricing](https://routemapper.net/#pricing).
 
 You can start in Guest Mode and create an account later.
 
@@ -444,7 +444,7 @@ For troubleshooting reports of the current row falling behind your actual positi
 ### Plan gating
 
 - **Free** — Travel Mode works for one loaded roadbook at a time (same limit as the recording side)
-- **Solo / Pro** — unlimited loaded roadbooks, same as the recording side
+- **Personal / Event Pass / Pro** — unlimited loaded roadbooks, same as the recording side
 
 The on-screen **Travel** tab is visible to all logged-in users including Guest Mode.
 
@@ -539,8 +539,8 @@ You can use the full waypoint and roadbook workflow in Guest Mode and on the Fre
 
 - More than one saved stage (Free → any paid plan)
 - More than 20 waypoints per stage (Free → any paid plan)
-- Full export package (Free → Event Pass / Solo / Pro)
-- Commercial use (Solo → Pro)
+- Full export package (Free → Personal / Event Pass / Pro)
+- Event, tour or client work, paid or voluntary (Event Pass for one named event, Pro for any number)
 
 Current prices at [routemapper.net/#pricing](https://routemapper.net/#pricing). Manage your plan from the **Account** panel inside the app — upgrade, downgrade, or cancel any time. All billing handled securely through Stripe.
 

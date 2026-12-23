@@ -1019,6 +1019,47 @@ body.nav-open .nav-toggle .hamburger::after {
   white-space: nowrap;
 }
 
+/* The site's default heading and outline-button colours are for dark
+   backgrounds and nearly vanish on this light section. */
+.section.pricing h2,
+.section.pricing h3 {
+  color: #111;
+}
+.section.pricing .btn-outline {
+  color: #3f6123;
+  border: 1px solid #588233;
+}
+
+.section.pricing .pricing-rule {
+  max-width: 640px;
+  margin: 0 auto 2rem;
+  color: #333;
+}
+
+.use-definitions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px 40px;
+  max-width: 960px;
+  margin: 2.5rem auto 0;
+}
+.use-definitions h3 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+.use-definitions p {
+  margin: 0;
+  color: #444;
+  font-size: 0.95rem;
+}
+.use-definitions .use-definitions-more {
+  grid-column: 1 / -1;
+}
+.use-definitions a {
+  color: #4a6f2a;
+  text-decoration: underline;
+}
+
 .pricing-footnote {
   margin-top: 1.75rem;
   color: #555;
